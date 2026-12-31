@@ -2,87 +2,50 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { View, Text, StyleSheet, Vibration, ScrollView, useWindowDimensions, Alert, Platform } from 'react-native';
 import { Button, Card } from '../components/ui';
 import { AppPicker } from '../components/AppPicker';
+import { LoadingSpinner } from '../components/LoadingSpinner';
 import { COLORS, SPACING } from '../constants/theme';
-import { useFocusTimer } from '../hooks/useFocusTimer';
+import {
+  focusSessions,
+  useFocusSessions,
+  useSecondsUntil,
+  MINIMUM_FOCUSED_MINUTES,
+} from '../focusSession';
 import { formatSecondsToMMSS } from '../utils/timeFormat';
-import { useAuth } from '../hooks/useAuth';
-import { saveCompletedSessionToSupabase } from '../hooks/useFocusSupabase';
-import { saveActiveSession, saveCompletedSession, updateTodayTotal, clearActiveSession } from '../hooks/useFocusStorage';
-import { scheduleSessionReminder, cancelAllNotifications } from '../services/notifications';
 import { AppBlocker } from '../services/appBlocker';
 import { CategoryPicker } from '../components/CategoryPicker';
-import type { FocusSession } from '../types';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'FocusSession'>;
 
-type SessionPhase = 'setup' | 'active' | 'completed';
-
-const SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL ?? '';
-const SUPABASE_KEY = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '';
-
-/**
- * Checks both required permissions and starts app blocking for a focus session.
- * Returns the blocking result — callers MUST check this before starting the session.
- */
-async function tryStartBlocking(
-  packageNames: string[],
-  sessionId: string,
-  userId: string,
-): Promise<{ ok: true } | { ok: false; reason: 'permissions'; missingOverlay: boolean; missingAccessibility: boolean }> {
-  if (packageNames.length === 0) {
-    return { ok: true };
-  }
-
-  const status = await AppBlocker.getPermissionStatus();
-  if (!status.allGranted) {
-    console.warn(
-      `[FocusSessionScreen] Cannot start blocking — ` +
-      `overlay=${status.overlay}, accessibility=${status.accessibility}`
-    );
-    return {
-      ok: false,
-      reason: 'permissions',
-      missingOverlay: !status.overlay,
-      missingAccessibility: !status.accessibility,
-    };
-  }
-
-  try {
-    // Request POST_NOTIFICATIONS on Android 13+ so the foreground
-    // service notification can be shown. Without this, Android 14
-    // silently blocks the notification and may kill the service.
-    await AppBlocker.requestNotificationsPermission();
-
-    await AppBlocker.startBlocking(packageNames, sessionId, {
-      supabaseUrl: SUPABASE_URL,
-      supabaseKey: SUPABASE_KEY,
-      userId,
-      duelType: 'focus_session',
-    });
-    return { ok: true };
-  } catch (error) {
-    console.error('[FocusSessionScreen] Failed to start blocking:', error);
-    // Blocking failure should not prevent the session from starting.
-    // The user still gets their focus timer even if blocking is unavailable.
-    return { ok: true };
-  }
+async function suggestBatteryWhitelist() {
+  if (await AppBlocker.isBatteryOptimizationWhitelisted()) return;
+  Alert.alert(
+    'Battery Optimization',
+    'Your device may kill the blocking service to save battery.\n\n' +
+    'We recommend whitelisting Detox Duel from battery optimization for reliable blocking.',
+    [
+      { text: 'Skip', style: 'cancel' },
+      {
+        text: 'Optimize',
+        onPress: async () => {
+          await AppBlocker.requestBatteryOptimizationWhitelist();
+        },
+      },
+    ]
+  );
 }
 
 export default function FocusSessionScreen({ route, navigation }: Props) {
   const { duration } = route.params;
-  const { user } = useAuth();
   const { width: screenWidth } = useWindowDimensions();
-  const { remainingSeconds, isRunning, startTimer, stopTimer } = useFocusTimer(duration * 60);
-  const [phase, setPhase] = useState<SessionPhase>('setup');
+  const { ready, active, toCelebrate } = useFocusSessions();
+  const remainingSeconds = useSecondsUntil(active?.endsAt);
   const [selectedCategory, setSelectedCategory] = useState<string | undefined>(undefined);
   const [selectedApps, setSelectedApps] = useState<string[]>([]);
-  const [completed, setCompleted] = useState(false);
-  const [saving, setSaving] = useState(false);
-
-  const sessionStartTime = useState(() => new Date().toISOString())[0];
-  const sessionId = useState(() => `local-${Date.now()}`)[0];
+  const [starting, setStarting] = useState(false);
+  const [celebrated, setCelebrated] = useState(toCelebrate);
+  const celebration = toCelebrate ?? celebrated;
 
   // Responsive sizing for tablets
   const isTablet = screenWidth >= 600;
@@ -98,168 +61,104 @@ export default function FocusSessionScreen({ route, navigation }: Props) {
     );
   }, []);
 
-  const finishSession = useCallback(async (status: 'completed' | 'cancelled') => {
-    if (saving) return;
-    setSaving(true);
-
-    const session: FocusSession = {
-      id: sessionId,
-      user_id: user?.id || '00000000-0000-0000-0000-000000000000',
-      start_time: sessionStartTime,
-      end_time: new Date().toISOString(),
-      duration_minutes: duration,
-      blocked_apps: selectedApps,
-      status,
+  const startSession = async () => {
+    if (starting) return;
+    setStarting(true);
+    const result = await focusSessions.start({
+      plannedMinutes: duration,
+      blockedApps: selectedApps,
       category: selectedCategory,
-    };
+    });
+    setStarting(false);
 
-    try {
-      await saveCompletedSession(session);
-      await saveCompletedSessionToSupabase(session);
-
-      if (status === 'completed') {
-        await updateTodayTotal(duration);
-      }
-    } catch (error) {
-      console.error('[FocusSessionScreen] Error during session completion:', error);
-    } finally {
-      // Always stop blocking and clear the active session
-      if (selectedApps.length > 0) {
-        AppBlocker.stopBlocking().catch((err) => {
-          console.error('[FocusSessionScreen] Failed to stop blocking:', err);
+    if (result.ok) {
+      if (selectedApps.length > 0 && Platform.OS === 'android') {
+        suggestBatteryWhitelist().catch((error) => {
+          console.error('[FocusSessionScreen] Failed to check battery optimization:', error);
         });
       }
-      await clearActiveSession();
-      setSaving(false);
-    }
-  }, [sessionId, user?.id, sessionStartTime, duration, saving, selectedApps, selectedCategory]);
-
-  const startSession = useCallback(async () => {
-    // If apps are selected, permissions MUST be granted before starting
-    if (selectedApps.length > 0 && Platform.OS === 'android') {
-      // Step 1: Check accessibility/overlay permissions
-      const result = await tryStartBlocking(selectedApps, sessionId, user?.id ?? '');
-
-      if (!result.ok) {
-        // Permissions missing — block session start and guide user
-        const missingParts: string[] = [];
-        if (result.missingOverlay) missingParts.push('Display over other apps');
-        if (result.missingAccessibility) missingParts.push('Accessibility Service');
-
-        Alert.alert(
-          'Permissions Required',
-          `To block apps during your focus session, please enable:\n\n` +
-          `${missingParts.map(p => `• ${p}`).join('\n')}\n\n` +
-          `You'll be guided through the setup.`,
-          [
-            { text: 'Cancel', style: 'cancel' },
-            {
-              text: 'Set Up Permissions',
-              onPress: () => {
-                navigation.navigate('AccessibilityGuideScreen');
-              },
-            },
-          ]
-        );
-        return; // Do NOT start the session
-      }
-
-      // Step 2: Check battery optimization — warn but allow user to continue
-      const isWhitelisted = await AppBlocker.isBatteryOptimizationWhitelisted();
-      if (!isWhitelisted) {
-        Alert.alert(
-          'Battery Optimization',
-          'Your device may kill the blocking service to save battery.\n\n' +
-          'We recommend whitelisting Detox Duel from battery optimization for reliable blocking.',
-          [
-            {
-              text: 'Skip',
-              style: 'cancel',
-            },
-            {
-              text: 'Optimize',
-              onPress: async () => {
-                await AppBlocker.requestBatteryOptimizationWhitelist();
-              },
-            },
-          ]
-        );
-        // User chose to skip — session still starts, just less reliable on aggressive tablets
-      }
+      return;
     }
 
-    setPhase('active');
-    startTimer();
-    // Schedule halfway reminder
-    scheduleSessionReminder(duration).catch((err) => {
-      console.error('[FocusSessionScreen] Failed to schedule reminder:', err);
-    });
-  }, [selectedApps, sessionId, startTimer, duration, user?.id, navigation]);
+    if (result.reason === 'permissions') {
+      const missingParts: string[] = [];
+      if (result.missing.overlay) missingParts.push('Display over other apps');
+      if (result.missing.accessibility) missingParts.push('Accessibility Service');
 
-  // Cleanup notifications when component unmounts
-  useEffect(() => {
-    return () => {
-      cancelAllNotifications();
-    };
-  }, []);
-
-  // Save active session when component mounts (only in active phase)
-  useEffect(() => {
-    if (phase !== 'active') return;
-
-    const activeSession: FocusSession = {
-      id: sessionId,
-      user_id: user?.id || '00000000-0000-0000-0000-000000000000',
-      start_time: sessionStartTime,
-      end_time: '',
-      duration_minutes: duration,
-      blocked_apps: selectedApps,
-      status: 'active',
-      category: selectedCategory,
-    };
-
-    saveActiveSession(activeSession).catch(error => {
-      console.error('Failed to save active session:', error);
-    });
-  }, [sessionId, user?.id, sessionStartTime, duration, selectedApps, selectedCategory, phase]);
-
-  useEffect(() => {
-    if (remainingSeconds === 0 && !isRunning && !completed) {
-      setCompleted(true);
-      Vibration.vibrate([500, 200, 500, 200, 500]);
-      finishSession('completed');
+      Alert.alert(
+        'Permissions Required',
+        `To block apps during your focus session, please enable:\n\n` +
+        `${missingParts.map(p => `• ${p}`).join('\n')}\n\n` +
+        `You'll be guided through the setup.`,
+        [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Set Up Permissions',
+            onPress: () => navigation.navigate('AccessibilityGuideScreen'),
+          },
+        ]
+      );
     }
-  }, [remainingSeconds, isRunning]);
+  };
 
-  const handleComplete = async () => {
-    stopTimer();
-    await finishSession('completed');
-    navigation.navigate('Tabs');
+  const goHome = () => navigation.popTo('Tabs');
+
+  // Kept here once shown, so Home doesn't open this screen for it again.
+  useEffect(() => {
+    if (!toCelebrate) return;
+    setCelebrated(toCelebrate);
+    Vibration.vibrate([500, 200, 500, 200, 500]);
+    focusSessions.acknowledge();
+  }, [toCelebrate?.id]);
+
+  const handleFinish = () => {
+    if (focusSessions.previewFinish().earnsCredit) {
+      focusSessions.finish();
+      return;
+    }
+    Alert.alert(
+      'End without credit?',
+      `Sessions under ${MINIMUM_FOCUSED_MINUTES} minutes don't count towards your progress.`,
+      [
+        { text: 'Keep Focusing', style: 'cancel' },
+        {
+          text: 'End Session',
+          style: 'destructive',
+          onPress: () => {
+            // The session may have reached the minimum while this was open.
+            if (focusSessions.finish()?.outcome === 'cancelled') goHome();
+          },
+        },
+      ]
+    );
   };
 
   const handleCancel = async () => {
-    stopTimer();
-    await finishSession('cancelled');
-    navigation.navigate('Tabs');
+    goHome();
+    await focusSessions.cancel();
   };
 
-  const handleDone = () => {
-    navigation.navigate('Tabs');
-  };
+  if (!ready) {
+    return (
+      <View style={styles.container}>
+        <LoadingSpinner />
+      </View>
+    );
+  }
 
-  if (completed) {
+  if (celebration) {
     return (
       <View style={styles.container}>
         <Card title="🎉 Session Complete!" subtitle="Great work staying focused" style={[styles.card, { maxWidth: maxCardWidth }]}>
-          <Text style={[styles.completedTime, { fontSize: completedTimeFontSize }]}>{duration} minutes</Text>
-          <Button title="Done" onPress={handleDone} />
+          <Text style={[styles.completedTime, { fontSize: completedTimeFontSize }]}>{celebration.focusedMinutes} minutes</Text>
+          <Button title="Done" onPress={goHome} />
         </Card>
       </View>
     );
   }
 
   // Setup phase: Show category picker + app picker
-  if (phase === 'setup') {
+  if (!active) {
     return (
       <View style={styles.container}>
         <ScrollView
@@ -296,10 +195,11 @@ export default function FocusSessionScreen({ route, navigation }: Props) {
             <Button
               title="Start Focusing"
               onPress={startSession}
+              disabled={starting}
             />
             <Button
               title="Cancel"
-              onPress={() => navigation.navigate('Tabs')}
+              onPress={goHome}
               variant="outline"
             />
           </View>
@@ -311,23 +211,23 @@ export default function FocusSessionScreen({ route, navigation }: Props) {
   // Active phase: Show timer
   return (
     <View style={styles.container}>
-      <Card title="Focus Mode Active" subtitle={`Session: ${duration} minutes`} style={[styles.card, { maxWidth: maxCardWidth }]}>
-        {selectedCategory && (
+      <Card title="Focus Mode Active" subtitle={`Session: ${active.plannedMinutes} minutes`} style={[styles.card, { maxWidth: maxCardWidth }]}>
+        {active.category && (
           <Text style={styles.categoryLabel}>
-            Focus: {selectedCategory}
+            Focus: {active.category}
           </Text>
         )}
-        {selectedApps.length > 0 && (
+        {active.blockedApps.length > 0 && (
           <Text style={styles.blockedAppsLabel}>
-            🔒 {selectedApps.length} app{selectedApps.length !== 1 ? 's' : ''} blocked
+            🔒 {active.blockedApps.length} app{active.blockedApps.length !== 1 ? 's' : ''} blocked
           </Text>
         )}
         <Text style={[styles.timer, { fontSize: timerFontSize }]}>{formatSecondsToMMSS(remainingSeconds)}</Text>
         <Text style={styles.progressLabel}>
-          {isRunning ? 'Stay focused! You got this 💪' : 'Paused'}
+          Stay focused! You got this 💪
         </Text>
         <View style={styles.buttonContainer}>
-          <Button title="Complete Early" onPress={handleComplete} variant="outline" />
+          <Button title="Complete Early" onPress={handleFinish} variant="outline" />
           <Button title="Cancel" variant="secondary" onPress={handleCancel} />
         </View>
       </Card>

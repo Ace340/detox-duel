@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
   TextInput,
   Platform,
+  Alert,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { Card, Button } from '../components/ui';
@@ -14,7 +15,7 @@ import { BadgeCard } from '../components/BadgeCard';
 import { NotificationPreferenceToggle } from '../components/NotificationPreferenceToggle';
 import { COLORS, SPACING } from '../constants/theme';
 import { useAuth } from '../hooks/useAuth';
-import { useFocusSession } from '../hooks/useFocusSession';
+import { focusSessions, useFocusSessions, totalMinutes, weeklyMinutes } from '../focusSession';
 import { useStreaks } from '../hooks/useStreaks';
 import { useDuelHistory } from '../hooks/useDuelHistory';
 import { useBadges } from '../hooks/useBadges';
@@ -155,7 +156,7 @@ function SettingItem({ icon, label, value, onPress, rightElement }: SettingItemP
 export default function ProfileScreen() {
   const navigation = useNavigation();
   const { user, signOut } = useAuth();
-  const { todayTotal } = useFocusSession(user?.id || '');
+  const { active: activeSession, completed } = useFocusSessions();
   const { streaks } = useStreaks(user?.id || '');
   const { stats, loadHistory } = useDuelHistory(user?.id || '');
   const { userBadges, badges } = useBadges(user?.id);
@@ -231,17 +232,39 @@ export default function ProfileScreen() {
     return date.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
   };
 
-  // Calculate total focus hours (from all sessions, not just today)
-  const totalFocusHours = Math.floor(todayTotal / 60);
+  // Sessions kept on this phone
+  const totalFocusHours = Math.floor(totalMinutes(completed) / 60);
+
+  const handleSignOut = () => {
+    if (!activeSession) {
+      signOut();
+      return;
+    }
+    Alert.alert(
+      'Session in progress',
+      'Signing out cancels your focus session, and it won\'t earn credit.',
+      [
+        { text: 'Stay Signed In', style: 'cancel' },
+        {
+          text: 'Cancel Session & Sign Out',
+          style: 'destructive',
+          onPress: async () => {
+            await focusSessions.cancel();
+            await signOut();
+          },
+        },
+      ]
+    );
+  };
 
   // Get earned badges
   const earnedBadges = userBadges?.map((userBadge) => {
     return badges?.find((b) => b.id === userBadge.badge_id);
   }).filter(Boolean);
 
-  // Calculate weekly comparison (placeholder data - would need real tracking)
-  const thisWeekHours = totalFocusHours;
-  const lastWeekHours = totalFocusHours > 0 ? totalFocusHours - 1 : 0;
+  const weekly = weeklyMinutes(completed, Date.now());
+  const thisWeekHours = Math.round(weekly.thisWeek / 6) / 10;
+  const lastWeekHours = Math.round(weekly.lastWeek / 6) / 10;
 
   // Calculate points to next tier
   const pointsToNextTier = currentTier
@@ -513,7 +536,7 @@ export default function ProfileScreen() {
       {/* Sign Out Button */}
       <Button
         title="Sign Out"
-        onPress={signOut}
+        onPress={handleSignOut}
         variant="outline"
         style={styles.signOutButton}
       />
