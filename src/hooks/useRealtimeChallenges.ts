@@ -90,7 +90,7 @@ export function useRealtimeChallenges({
           const newDuel = payload.new;
 
           // Validate payload contains expected data
-          if (!newDuel || !newDuel.id) {
+          if (!newDuel || !('id' in newDuel) || !newDuel.id) {
             console.warn('Received invalid challenge payload:', payload);
             return;
           }

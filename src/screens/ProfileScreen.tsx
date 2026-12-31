@@ -245,7 +245,7 @@ export default function ProfileScreen() {
 
   // Calculate points to next tier
   const pointsToNextTier = currentTier
-    ? Math.max(0, currentTier.minPoints + (currentTier.maxPoints - currentTier.minPoints) - userPoints?.total_points || 0)
+    ? Math.max(0, currentTier.maxPoints - (userPoints?.total_points ?? 0))
     : 0;
 
   // Get transaction icon based on reason

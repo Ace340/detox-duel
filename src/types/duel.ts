@@ -248,6 +248,8 @@ export interface LeaderboardRanking {
   longestStreak: number;
   badgesEarned: number;
   winRate: number;
+  /** Only set for points-based rankings */
+  totalPoints?: number;
 }
 
 // =====================================================

@@ -2,7 +2,6 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl } from 'react-native';
 import { Button, Card } from '../components/ui';
 import { NotificationBellIcon } from '../components/NotificationBellIcon';
-import { PointsPopup } from '../components/PointsPopup';
 import { LoadingSpinner } from '../components/LoadingSpinner';
 import { EmptyState } from '../components/EmptyState';
 import { CardSkeleton, ListItemSkeleton } from '../components/SkeletonLoader';

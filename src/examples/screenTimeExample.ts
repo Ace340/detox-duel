@@ -35,7 +35,7 @@ export async function ensureScreenTimePermission(): Promise<boolean> {
  */
 export async function startDuelScreenTimeTracking(
   duel: Duel
-): Promise<void> {
+): Promise<ReturnType<typeof setInterval> | undefined> {
   // Ensure permission is granted
   const hasPermission = await ensureScreenTimePermission();
   if (!hasPermission) {
