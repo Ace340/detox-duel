@@ -69,9 +69,9 @@
 2. **Verify Expo module is installed**:
    ```bash
    cd detox-duel
-   npm list expo-screen-time
+   npx expo-modules-autolinking search --platform android
    ```
-   Should show the module and version
+   Should list `expo-screen-time` and `expo-app-blocker`
 
 3. **Clear Expo Go cache**:
    - Long-press Expo Go app icon
@@ -151,8 +151,7 @@
    ```
 
 3. **Check file structure**:
-   - Verify `expo-screen-time` folder exists at correct level
-   - Check `package.json` has correct dependency path
+   - Verify `modules/expo-screen-time` and `modules/expo-app-blocker` exist
 
 ### Issue: iOS Testing Shows Mock Data
 

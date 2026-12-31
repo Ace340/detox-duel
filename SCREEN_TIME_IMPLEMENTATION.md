@@ -6,10 +6,10 @@ Successfully implemented a native Expo module for Android screen time tracking w
 
 ## What Was Built
 
-### 1. Expo Module Structure (`expo-screen-time/`)
+### 1. Expo Module Structure (`modules/expo-screen-time/`)
 
 **Android Native Implementation**
-- **Location**: `expo-screen-time/android/src/main/java/expo/modules/screentime/ExpoScreenTimeModule.kt`
+- **Location**: `modules/expo-screen-time/android/src/main/java/expo/modules/screentime/ExpoScreenTimeModule.kt`
 - **Features**:
   - `checkPermission()` - Check if `PACKAGE_USAGE_STATS` permission is granted
   - `requestPermission()` - Open Android Settings to request permission
@@ -18,24 +18,24 @@ Successfully implemented a native Expo module for Android screen time tracking w
 - **Permission**: `android.permission.PACKAGE_USAGE_STATS` added to `AndroidManifest.xml`
 
 **iOS Placeholder Implementation**
-- **Location**: `expo-screen-time/ios/ExpoScreenTimeModule.swift`
+- **Location**: `modules/expo-screen-time/ios/ExpoScreenTimeModule.swift`
 - **Features**:
   - Returns mock data for demonstration
   - Includes detailed TODO comments about Family Controls entitlement
   - Explains Apple approval requirements
 
 **TypeScript Types**
-- **Location**: `expo-screen-time/src/ExpoScreenTime.types.ts`
+- **Location**: `modules/expo-screen-time/src/ExpoScreenTime.types.ts`
 - **Types defined**:
   - `AppUsageStats` - Map of package name to seconds
   - `ScreenTimeEvents` - Event types for future real-time monitoring
 
 **Module Definition**
-- **Location**: `expo-screen-time/src/ExpoScreenTimeModule.ts`
+- **Location**: `modules/expo-screen-time/src/ExpoScreenTimeModule.ts`
 - **Exports**: Native module interface with TypeScript types
 
 **Web Support**
-- **Location**: `expo-screen-time/src/ExpoScreenTimeModule.web.ts`
+- **Location**: `modules/expo-screen-time/src/ExpoScreenTimeModule.web.ts`
 - **Features**: Returns empty data with warning message
 
 ### 2. TypeScript Wrapper Service (`src/services/screenTimeTracker.ts`)
@@ -68,7 +68,7 @@ Successfully implemented a native Expo module for Android screen time tracking w
 
 ### 4. Documentation
 
-**Module README**: `expo-screen-time/README.md`
+**Module README**: `modules/expo-screen-time/README.md`
 - Complete API reference
 - Installation instructions
 - Platform support details
@@ -85,8 +85,8 @@ Successfully implemented a native Expo module for Android screen time tracking w
 ### 5. Integration
 
 **Package Configuration**: `detox-duel/package.json`
-- Added `"expo-screen-time": "file:../expo-screen-time"` dependency
-- Successfully installed with npm
+- No dependency entry needed: Expo autolinks native modules in `modules/`
+- The app imports it by path from `modules/expo-screen-time/src`
 
 ## Technical Implementation Details
 
@@ -243,12 +243,11 @@ Consider adding tests for:
 ## Files Created/Modified
 
 ### New Files (22)
-- `expo-screen-time/` - Complete Expo module
+- `modules/expo-screen-time/` - Complete Expo module
 - `detox-duel/src/services/screenTimeTracker.ts` - TypeScript wrapper
 - `detox-duel/src/examples/screenTimeExample.ts` - Usage examples
 
 ### Modified Files (2)
-- `detox-duel/package.json` - Added expo-screen-time dependency
 - `detox-duel/src/types/duel.ts` - Added screen time types
 
 ## Verification Checklist
