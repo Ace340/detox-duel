@@ -1,6 +1,6 @@
 import { Platform, Linking, Alert, PermissionsAndroid } from 'react-native';
 
-import { BlockingConfig, BlockingState } from '../../modules/expo-app-blocker/src/AppBlocker.types';
+import type { BlockingConfig, BlockingState } from '../../modules/expo-app-blocker/src';
 
 /**
  * Lazy-load expo-app-blocker to avoid crashes in Expo Go.
@@ -8,7 +8,9 @@ import { BlockingConfig, BlockingState } from '../../modules/expo-app-blocker/sr
  * until first use and catches the failure gracefully.
  */
 
-type AppBlockerModule = typeof import('expo-app-blocker');
+type AppBlockerModule = NonNullable<
+  typeof import('../../modules/expo-app-blocker/src')['default']
+>;
 
 let cachedModule: AppBlockerModule | null = null;
 let loadAttempted = false;
@@ -19,17 +21,17 @@ async function getAppBlockerModule(): Promise<AppBlockerModule | null> {
   loadAttempted = true;
 
   try {
-    const mod = await import('expo-app-blocker');
-    if (mod.default === null) {
+    const { default: nativeModule } = await import('../../modules/expo-app-blocker/src');
+    if (nativeModule === null) {
       console.warn(
         'expo-app-blocker native module not available. ' +
         'App blocking requires a development build.'
       );
       return null;
     }
-    cachedModule = mod;
+    cachedModule = nativeModule;
     isAvailable = true;
-    return mod;
+    return nativeModule;
   } catch {
     console.warn(
       'expo-app-blocker not available. ' +
@@ -92,7 +94,7 @@ export class AppBlocker {
     const overlayMod = await getAppBlockerModule();
     if (overlayMod) {
       try {
-        overlay = await overlayMod.default.hasOverlayPermission();
+        overlay = await overlayMod.hasOverlayPermission();
       } catch (error) {
         console.warn('[AppBlocker] Failed to check overlay permission:', error);
       }
@@ -103,7 +105,7 @@ export class AppBlocker {
     const mod = await getAppBlockerModule();
     if (mod) {
       try {
-        accessibility = await mod.default.hasPermission();
+        accessibility = await mod.hasPermission();
       } catch (error) {
         console.warn('[AppBlocker] Failed to check accessibility permission:', error);
       }
@@ -228,7 +230,7 @@ export class AppBlocker {
         throw new Error('Duel ID cannot be empty');
       }
 
-      await mod.default.startBlocking(packageNames, duelId, config);
+      await mod.startBlocking(packageNames, duelId, config);
     } catch (error) {
       console.error('Failed to start blocking:', error);
       throw error;
@@ -261,7 +263,7 @@ export class AppBlocker {
     }
 
     try {
-      await mod.default.stopBlocking();
+      await mod.stopBlocking();
     } catch (error) {
       console.error('Failed to stop blocking:', error);
       throw error;
@@ -297,7 +299,7 @@ export class AppBlocker {
     }
 
     try {
-      return await mod.default.isBlockingActive();
+      return await mod.isBlockingActive();
     } catch (error) {
       console.warn('Failed to check blocking state:', error);
       return false;
@@ -338,7 +340,7 @@ export class AppBlocker {
     }
 
     try {
-      return await mod.default.getBlockingState();
+      return await mod.getBlockingState();
     } catch (error) {
       console.warn('Failed to get blocking state:', error);
       return {
@@ -407,7 +409,7 @@ export class AppBlocker {
     }
 
     try {
-      return await mod.default.hasOverlayPermission();
+      return await mod.hasOverlayPermission();
     } catch (error) {
       console.warn('[AppBlocker] Failed to check overlay permission:', error);
       return false;
@@ -425,7 +427,7 @@ export class AppBlocker {
     }
 
     try {
-      return await mod.default.hasPermission();
+      return await mod.hasPermission();
     } catch (error) {
       console.warn('[AppBlocker] Failed to check accessibility permission:', error);
       return false;
@@ -491,7 +493,7 @@ export class AppBlocker {
     }
 
     try {
-      return await mod.default.isBatteryOptimizationWhitelisted();
+      return await mod.isBatteryOptimizationWhitelisted();
     } catch (error) {
       console.warn('[AppBlocker] Failed to check battery optimization:', error);
       return true; // Assume OK on error
@@ -516,7 +518,7 @@ export class AppBlocker {
     }
 
     try {
-      await mod.default.requestBatteryOptimizationWhitelist();
+      await mod.requestBatteryOptimizationWhitelist();
     } catch (error) {
       console.warn('[AppBlocker] Failed to request battery optimization whitelist:', error);
     }

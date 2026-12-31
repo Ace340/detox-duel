@@ -1,14 +1,15 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { useIsFocused } from '@react-navigation/native';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl } from 'react-native';
 import { Button, Card } from '../components/ui';
 import { NotificationBellIcon } from '../components/NotificationBellIcon';
-import { PointsPopup } from '../components/PointsPopup';
 import { LoadingSpinner } from '../components/LoadingSpinner';
 import { EmptyState } from '../components/EmptyState';
 import { CardSkeleton, ListItemSkeleton } from '../components/SkeletonLoader';
 import { COLORS, SPACING, FOCUS_PRESETS } from '../constants/theme';
 import { useAuth } from '../hooks/useAuth';
-import { loadActiveSession, clearActiveSession, loadCompletedSessions, loadTodayTotal } from '../hooks/useFocusStorage';
+import { focusSessions, useFocusSessions, useSecondsUntil, weeklyMinutes } from '../focusSession';
+import { formatSecondsToMMSS } from '../utils/timeFormat';
 import { usePendingChallenges } from '../hooks/usePendingChallenges';
 import { useRealtimeChallenges } from '../hooks/useRealtimeChallenges';
 import { useStreaks } from '../hooks/useStreaks';
@@ -17,20 +18,27 @@ import { usePoints } from '../hooks/usePoints';
 import { StreakMilestoneCelebration } from '../components/StreakMilestoneCelebration';
 import { StreakLostNotification } from '../components/StreakLostNotification';
 import { getTopCategory, getCategoryIcon, getCategoryLabel } from '../constants/categories';
-import type { FocusSession } from '../types';
 import type { PendingChallenge } from '../hooks/usePendingChallenges';
 import type { Milestone } from '../types';
+
+function SessionCountdown({ endsAt }: { endsAt: number }) {
+  const remainingSeconds = useSecondsUntil(endsAt);
+  return <Text style={styles.stat}>⏱️ {formatSecondsToMMSS(remainingSeconds)} left</Text>;
+}
 
 export default function HomeScreen({ navigation }: any) {
   const { user } = useAuth();
   const [selectedDuration, setSelectedDuration] = useState(30);
-  const [todayTotal, setTodayTotal] = useState(0);
-  const [recentSessions, setRecentSessions] = useState<FocusSession[]>([]);
-  const [hasActiveSession, setHasActiveSession] = useState(false);
-  const [activeSession, setActiveSession] = useState<FocusSession | null>(null);
-  const [topCategory, setTopCategory] = useState<any>(null);
+  const { ready: sessionsReady, active: activeSession, toCelebrate, today, completed } = useFocusSessions();
+  const isFocused = useIsFocused();
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+
+  const todayTotal = today.minutes;
+  const recentSessions = today.sessions.slice(-5).reverse();
+  const topCategory = getTopCategory(
+    today.sessions.map(s => ({ category: s.category, duration_minutes: s.focusedMinutes }))
+  );
 
   // Streaks state
   const [showMilestone, setShowMilestone] = useState(false);
@@ -68,43 +76,7 @@ export default function HomeScreen({ navigation }: any) {
 
   const loadData = async () => {
     setLoading(true);
-    const active = await loadActiveSession();
-    const completed = await loadCompletedSessions();
-
-    // Check if the active session ID already exists in completed sessions (orphaned session)
-    if (active && active.status === 'active') {
-      const sessionAlreadyCompleted = completed.some(
-        s => s.id === active.id && s.status !== 'active'
-      );
-
-      if (sessionAlreadyCompleted) {
-        await clearActiveSession();
-        setHasActiveSession(false);
-        setActiveSession(null);
-      } else {
-        setHasActiveSession(true);
-        setActiveSession(active);
-      }
-    } else {
-      if (active) await clearActiveSession();
-      setHasActiveSession(false);
-      setActiveSession(null);
-    }
-
-    const total = await loadTodayTotal();
-    setTodayTotal(total);
-
-    // Get today's completed sessions for category stats
-    const todaySessions = completed.filter(
-      s => s.status === 'completed' && new Date(s.start_time).toDateString() === new Date().toDateString()
-    );
-
-    const recentSessions = todaySessions.slice(-5).reverse();
-    setRecentSessions(recentSessions);
-
-    // Calculate top category for today
-    const topCat = getTopCategory(todaySessions);
-    setTopCategory(topCat);
+    focusSessions.refresh();
 
     // Load pending challenges
     if (user?.id) {
@@ -132,6 +104,13 @@ export default function HomeScreen({ navigation }: any) {
     const unsub = navigation.addListener('focus', loadData);
     return unsub;
   }, [navigation, user?.id]);
+
+  // A session that ended while the app was closed still gets its celebration
+  useEffect(() => {
+    if (isFocused && toCelebrate) {
+      navigation.navigate('FocusSession', { duration: toCelebrate.plannedMinutes });
+    }
+  }, [isFocused, toCelebrate?.id]);
 
   // Check for streak broken when screen loads
   useEffect(() => {
@@ -282,30 +261,24 @@ export default function HomeScreen({ navigation }: any) {
       <View style={styles.spacer} />
 
       <Card
-        title={hasActiveSession ? 'Session Active' : 'Start Focus Session'}
-        subtitle={hasActiveSession ? 'You are in focus mode' : 'Block distractions and get in the zone'}
+        title={activeSession ? 'Session Active' : 'Start Focus Session'}
+        subtitle={activeSession ? 'You are in focus mode' : 'Block distractions and get in the zone'}
       >
-        {hasActiveSession && activeSession ? (
+        {activeSession ? (
           <>
-            <Text style={styles.stat}>⏱️ {activeSession.duration_minutes} min session in progress</Text>
+            <Text style={styles.stat}>🎯 {activeSession.plannedMinutes} min session in progress</Text>
+            <SessionCountdown endsAt={activeSession.endsAt} />
             {activeSession.category && (
               <Text style={styles.stat}>
                 📌 {getCategoryIcon(activeSession.category)} {getCategoryLabel(activeSession.category)}
               </Text>
             )}
-            <Text style={styles.stat}>Started: {new Date(activeSession.start_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</Text>
-            <View style={styles.spacer} />
-            <Text style={styles.warningText}>⚠️ This session may be stuck. Cancel it to start a new one.</Text>
+            <Text style={styles.stat}>Started: {new Date(activeSession.startedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</Text>
             <View style={styles.spacer} />
             <Button
-              title="Cancel Stuck Session"
-              variant="secondary"
-              onPress={async () => {
-                await clearActiveSession();
-                setHasActiveSession(false);
-                setActiveSession(null);
-                loadData();
-              }}
+              title="Return to Session"
+              variant="primary"
+              onPress={() => navigation.navigate('FocusSession', { duration: activeSession.plannedMinutes })}
             />
           </>
         ) : (
@@ -318,16 +291,14 @@ export default function HomeScreen({ navigation }: any) {
                   title={preset.label}
                   variant={selectedDuration === preset.minutes ? 'primary' : 'outline'}
                   onPress={() => setSelectedDuration(preset.minutes)}
-                  disabled={hasActiveSession}
                 />
               ))}
             </View>
             <View style={styles.spacer} />
             <Button
-              title={hasActiveSession ? 'Session Running' : 'Start Focusing'}
-              variant={hasActiveSession ? 'secondary' : 'primary'}
+              title="Start Focusing"
+              variant="primary"
               onPress={handleStartFocus}
-              disabled={hasActiveSession}
             />
           </>
         )}
@@ -345,7 +316,7 @@ export default function HomeScreen({ navigation }: any) {
       </Card>
 
       <Card title="Recent Sessions" subtitle="Your latest focus sessions">
-        {loading ? (
+        {!sessionsReady ? (
           <>
             <ListItemSkeleton />
             <ListItemSkeleton />
@@ -358,11 +329,11 @@ export default function HomeScreen({ navigation }: any) {
             onAction={handleStartFocus}
           />
         ) : (
-          recentSessions.map((session, i) => (
-            <View key={i} style={styles.sessionRow}>
-              <Text style={styles.sessionDuration}>🎯 {session.duration_minutes} min</Text>
+          recentSessions.map((session) => (
+            <View key={session.id} style={styles.sessionRow}>
+              <Text style={styles.sessionDuration}>🎯 {session.focusedMinutes} min</Text>
               <Text style={styles.sessionTime}>
-                {new Date(session.start_time).toLocaleDateString()} {new Date(session.start_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                {new Date(session.startedAt).toLocaleDateString()} {new Date(session.startedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
               </Text>
             </View>
           ))
@@ -370,7 +341,7 @@ export default function HomeScreen({ navigation }: any) {
       </Card>
 
       <Card title="Weekly Rank" subtitle="Add friends to compete!">
-        <Text style={styles.stat}>🏆 You: {todayTotal} min this week</Text>
+        <Text style={styles.stat}>🏆 You: {weeklyMinutes(completed, Date.now()).thisWeek} min this week</Text>
       </Card>
       </ScrollView>
     </>
@@ -393,7 +364,6 @@ const styles = StyleSheet.create({
   presets: { gap: SPACING.sm },
   spacer: { height: SPACING.md },
   stat: { color: COLORS.text, fontSize: 16, marginBottom: SPACING.sm },
-  warningText: { color: COLORS.error, fontSize: 14, textAlign: 'center', marginBottom: SPACING.sm },
   sessionRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: COLORS.border },
   sessionDuration: { color: COLORS.text, fontSize: 16, fontWeight: '600' },
   sessionTime: { color: COLORS.textSecondary, fontSize: 13 },

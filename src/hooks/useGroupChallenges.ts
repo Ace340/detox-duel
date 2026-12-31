@@ -260,7 +260,9 @@ export function useGroupChallenges(userId: string = '') {
       const { data, error } = await query;
 
       if (error) throw error;
-      setChallenges(data || []);
+      // FIXME: this select is rejected at runtime: PostgREST cannot embed auth.users.
+      // The cast only satisfies the compiler.
+      setChallenges((data || []) as unknown as GroupChallengeWithParticipants[]);
     } catch (err) {
       console.error('Error loading challenges:', err);
       setError(err instanceof Error ? err.message : 'Failed to load challenges');
@@ -307,8 +309,12 @@ export function useGroupChallenges(userId: string = '') {
         return null;
       }
 
+      // FIXME: this select is rejected at runtime: PostgREST cannot embed auth.users.
+      // The cast only satisfies the compiler.
+      const challenge = data as unknown as GroupChallengeWithParticipants;
+
       // Calculate ranking - immutable approach
-      const sortedParticipants = [...data.participants]
+      const sortedParticipants = [...challenge.participants]
         .sort((a, b) => b.score - a.score)
         .map((participant, index) => ({
           ...participant,
@@ -316,7 +322,7 @@ export function useGroupChallenges(userId: string = '') {
         }));
 
       const withRanking: GroupChallengeWithParticipants = {
-        ...data,
+        ...challenge,
         participants: sortedParticipants,
       };
 

@@ -30,18 +30,6 @@ export type ChallengeStatus = 'pending' | 'active' | 'completed';
 // =====================================================
 
 /**
- * JSON type for flexible data storage
- * Matches Supabase's generated Json type
- */
-export type Json =
-  | string
-  | number
-  | boolean
-  | null
-  | { [key: string]: Json | undefined }
-  | Json[];
-
-/**
  * Represents a single group challenge
  */
 export interface GroupChallenge {

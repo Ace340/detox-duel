@@ -5,6 +5,8 @@ import {
   checkMilestoneReached,
   getNextMilestone,
   getMilestoneProgress,
+  parseDateOnly,
+  formatDateOnly,
 } from './streakCalculator';
 
 describe('calculateStreak', () => {
@@ -60,8 +62,10 @@ describe('calculateStreak', () => {
   });
 
   test('handles time component differences', () => {
-    const todayMorning = new Date('2026-05-12T09:00:00.000Z');
-    const todayEvening = new Date('2026-05-12T18:00:00.000Z');
+    const todayMorning = new Date();
+    todayMorning.setHours(9, 0, 0, 0);
+    const todayEvening = new Date();
+    todayEvening.setHours(18, 0, 0, 0);
     const dates = [todayMorning, todayEvening];
     expect(calculateStreak(dates)).toBe(1); // Same day, counts as 1
   });
@@ -85,6 +89,33 @@ describe('calculateStreak', () => {
 
     const dates = [threeDaysAgo, today];
     expect(calculateStreak(dates)).toBe(1);
+  });
+});
+
+describe('daylight saving time changes', () => {
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  // Clocks go back on 1 Nov 2026 in most of North America (a 25-hour day)
+  test('a 25-hour day does not break a streak', () => {
+    jest.useFakeTimers({ now: new Date(2026, 10, 2, 12) });
+    const dates = [new Date(2026, 10, 2), new Date(2026, 10, 1), new Date(2026, 9, 31)];
+
+    expect(calculateStreak(dates)).toBe(3);
+    expect(isStreakBroken(new Date(2026, 10, 1), new Date(2026, 10, 2))).toBe(false);
+  });
+});
+
+describe('date-only values', () => {
+  test('parses a database date as the same local day', () => {
+    const date = parseDateOnly('2026-05-12');
+    expect([date.getFullYear(), date.getMonth(), date.getDate(), date.getHours()]).toEqual([2026, 4, 12, 0]);
+  });
+
+  test('formats the local day, even late in the evening', () => {
+    expect(formatDateOnly(new Date(2026, 4, 2, 23, 30))).toBe('2026-05-02');
+    expect(formatDateOnly(new Date(2026, 4, 2, 0, 30))).toBe('2026-05-02');
   });
 });
 

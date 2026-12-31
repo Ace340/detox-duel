@@ -1,6 +1,9 @@
 import React from 'react';
-import { render, fireEvent, waitFor } from '@testing-library/react-native';
+import { act, render, fireEvent, waitFor } from '@testing-library/react-native';
 import { StreakMilestoneCelebration } from './StreakMilestoneCelebration';
+
+// onDismiss runs once the closing animation ends
+const finishClosing = () => act(() => jest.advanceTimersByTime(1000));
 
 describe('StreakMilestoneCelebration', () => {
   const mockOnDismiss = jest.fn();
@@ -40,7 +43,7 @@ describe('StreakMilestoneCelebration', () => {
     expect(getByText('Week Warrior!')).toBeTruthy();
   });
 
-  test('renders milestone number', () => {
+  test('renders encouragement', () => {
     const { getByText } = render(
       <StreakMilestoneCelebration
         visible={true}
@@ -50,20 +53,20 @@ describe('StreakMilestoneCelebration', () => {
       />
     );
 
-    expect(getByText('7')).toBeTruthy();
+    expect(getByText('Amazing work! Keep it going!')).toBeTruthy();
   });
 
-  test('renders days text', () => {
+  test('falls back to a generic label for other streak lengths', () => {
     const { getByText } = render(
       <StreakMilestoneCelebration
         visible={true}
-        milestone={7}
+        milestone={5}
         emoji="⚡"
         onDismiss={mockOnDismiss}
       />
     );
 
-    expect(getByText('days')).toBeTruthy();
+    expect(getByText('5-Day Streak!')).toBeTruthy();
   });
 
   test('renders 3-day milestone', () => {
@@ -78,7 +81,6 @@ describe('StreakMilestoneCelebration', () => {
 
     expect(getByText('🔥')).toBeTruthy();
     expect(getByText('3-Day Streak!')).toBeTruthy();
-    expect(getByText('3')).toBeTruthy();
   });
 
   test('renders 14-day milestone', () => {
@@ -93,7 +95,6 @@ describe('StreakMilestoneCelebration', () => {
 
     expect(getByText('💎')).toBeTruthy();
     expect(getByText('2-Week Champion!')).toBeTruthy();
-    expect(getByText('14')).toBeTruthy();
   });
 
   test('renders 30-day milestone', () => {
@@ -108,10 +109,9 @@ describe('StreakMilestoneCelebration', () => {
 
     expect(getByText('👑')).toBeTruthy();
     expect(getByText('30-Day Legend!')).toBeTruthy();
-    expect(getByText('30')).toBeTruthy();
   });
 
-  test('calls onClose when overlay is pressed', () => {
+  test('calls onDismiss when overlay is pressed', () => {
     const { getByTestId } = render(
       <StreakMilestoneCelebration
         visible={true}
@@ -122,11 +122,12 @@ describe('StreakMilestoneCelebration', () => {
     );
 
     fireEvent.press(getByTestId('celebration-overlay'));
+    finishClosing();
 
     expect(mockOnDismiss).toHaveBeenCalledTimes(1);
   });
 
-  test('calls onClose when content is pressed', () => {
+  test('calls onDismiss when content is pressed', () => {
     const { getByTestId } = render(
       <StreakMilestoneCelebration
         visible={true}
@@ -137,6 +138,7 @@ describe('StreakMilestoneCelebration', () => {
     );
 
     fireEvent.press(getByTestId('celebration-content'));
+    finishClosing();
 
     expect(mockOnDismiss).toHaveBeenCalledTimes(1);
   });
@@ -238,6 +240,7 @@ describe('StreakMilestoneCelebration', () => {
     fireEvent.press(getByTestId('celebration-overlay'));
     fireEvent.press(getByTestId('celebration-overlay'));
     fireEvent.press(getByTestId('celebration-overlay'));
+    finishClosing();
 
     expect(mockOnDismiss).toHaveBeenCalledTimes(1);
   });

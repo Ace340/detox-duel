@@ -8,7 +8,7 @@ import { NotificationItem } from '../components/NotificationItem';
 import type { AppNotification } from '../hooks/useNotifications';
 
 export default function NotificationsScreen() {
-  const navigation = useNavigation();
+  const navigation = useNavigation<any>();
   const route = useRoute();
   const { user } = useAuth();
   const {
@@ -38,31 +38,31 @@ export default function NotificationsScreen() {
   const navigateToRelevantScreen = useCallback((notification: AppNotification) => {
     switch (notification.type) {
       case 'duel_challenge':
-        navigation.navigate('DuelChallenge' as never, {
+        navigation.navigate('DuelChallenge', {
           duelId: notification.data.duel_id,
           opponentId: notification.from_user_id || '',
-        } as never);
+        });
         break;
 
       case 'duel_result':
-        navigation.navigate('DuelResults' as never, {
+        navigation.navigate('DuelResults', {
           duelId: notification.data.duel_id,
-        } as never);
+        });
         break;
 
       case 'badge_earned':
-        navigation.navigate('Badges' as never, undefined as never);
+        navigation.navigate('Badges');
         break;
 
       case 'friend_request':
       case 'friend_accepted':
         // Navigate to friends screen
-        navigation.navigate('Friends' as never, undefined as never);
+        navigation.navigate('Friends');
         break;
 
       case 'streak_milestone':
         // Navigate to streak calendar
-        navigation.navigate('StreakCalendar' as never, undefined as never);
+        navigation.navigate('StreakCalendar');
         break;
 
       case 'weekly_summary':

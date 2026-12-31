@@ -5,6 +5,8 @@ import {
   isStreakBroken,
   checkMilestoneReached,
   getActiveDatesForMonth,
+  parseDateOnly,
+  formatDateOnly,
   type Milestone,
 } from '../utils/streakCalculator';
 import type { UserStreaks } from '../types';
@@ -191,17 +193,13 @@ export function useStreaks(userId: string): UseStreaksReturn {
           newStreak
         );
 
-        // Normalize activity date to midnight
-        const normalizedDate = new Date(activityDate);
-        normalizedDate.setHours(0, 0, 0, 0);
-
         // Update streaks record
         const { data: updatedStreaks, error: updateError } = await supabase
           .from('user_streaks')
           .update({
             current_streak: newStreak,
             longest_streak: newLongestStreak,
-            last_active_date: normalizedDate.toISOString().split('T')[0],
+            last_active_date: formatDateOnly(activityDate),
           })
           .eq('user_id', userId)
           .select()
@@ -228,7 +226,7 @@ export function useStreaks(userId: string): UseStreaksReturn {
       return false; // No streak to break
     }
 
-    const lastActiveDate = new Date(streaks.last_active_date);
+    const lastActiveDate = parseDateOnly(streaks.last_active_date);
     const broken = isStreakBroken(lastActiveDate);
 
     if (broken) {

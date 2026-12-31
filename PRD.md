@@ -171,8 +171,7 @@ The database uses Supabase PostgreSQL with the following core tables:
 
 **Custom Hooks:**
 - `useAuth.ts` - Authentication state management with signup, login, logout
-- `useFocusSession.ts` - Focus session lifecycle, local storage, Supabase sync
-- `useFocusTimer.ts` - Timer countdown logic
+- `src/focusSession/` - Focus session lifecycle, local storage, uploads, blocking and reminders (see GLOSSARY.md)
 - `useFriends.ts` - Friend search, requests, acceptance, removal
 - `useDuel.ts` - Duel creation, acceptance, completion, win/loss tracking
 - `useDuelHistory.ts` - Historical duel data retrieval and formatting

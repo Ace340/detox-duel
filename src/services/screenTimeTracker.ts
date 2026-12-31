@@ -1,5 +1,5 @@
 import { Platform } from 'react-native';
-import type { AppUsageStats } from 'expo-screen-time';
+import type { AppUsageStats } from '../../modules/expo-screen-time/src';
 
 /**
  * Lazy-load expo-screen-time to avoid crashes in Expo Go.
@@ -7,7 +7,9 @@ import type { AppUsageStats } from 'expo-screen-time';
  * until first use and catches the failure gracefully.
  */
 
-type ScreenTimeModule = typeof import('expo-screen-time');
+type ScreenTimeModule = NonNullable<
+  typeof import('../../modules/expo-screen-time/src')['default']
+>;
 
 let cachedModule: ScreenTimeModule | null = null;
 let loadAttempted = false;
@@ -18,17 +20,17 @@ async function getScreenTimeModule(): Promise<ScreenTimeModule | null> {
   loadAttempted = true;
 
   try {
-    const mod = await import('expo-screen-time');
-    if (mod.default === null) {
+    const { default: nativeModule } = await import('../../modules/expo-screen-time/src');
+    if (nativeModule === null) {
       console.warn(
         'expo-screen-time native module not available. ' +
         'Screen time tracking requires a development build.'
       );
       return null;
     }
-    cachedModule = mod;
+    cachedModule = nativeModule;
     isAvailable = true;
-    return mod;
+    return nativeModule;
   } catch {
     console.warn(
       'expo-screen-time not available. ' +
@@ -57,7 +59,7 @@ export class ScreenTimeTracker {
     const mod = await getScreenTimeModule();
     if (!mod || Platform.OS === 'web') return false;
 
-    return mod.default.checkPermission();
+    return mod.checkPermission();
   }
 
   /**
@@ -81,7 +83,7 @@ export class ScreenTimeTracker {
       return;
     }
 
-    mod.default.requestPermission();
+    mod.requestPermission();
   }
 
   /**
@@ -118,7 +120,7 @@ export class ScreenTimeTracker {
     }
 
     // Convert milliseconds to seconds for the native call (expects timestamp in ms)
-    const usageStats = await mod.default.getUsageForApps(
+    const usageStats = await mod.getUsageForApps(
       packageNames,
       sinceTimestamp
     );

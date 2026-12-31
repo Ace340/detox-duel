@@ -51,6 +51,7 @@ export function StreakLostNotification({
 
   return (
     <Card
+      testID="streak-lost-card"
       title="Oh no! 😢"
       subtitle={`Your ${previousStreak}-day streak was lost`}
       style={styles.card}

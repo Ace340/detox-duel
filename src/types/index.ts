@@ -26,14 +26,6 @@ export interface Friendship {
   created_at: string;
 }
 
-export interface WeeklyScore {
-  user_id: string;
-  username: string;
-  avatar_url?: string;
-  total_focus_minutes: number;
-  streak: number;
-}
-
 export interface AppInfo {
   name: string;
   package_name: string;

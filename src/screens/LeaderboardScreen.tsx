@@ -21,7 +21,7 @@ const RANK_EMOJIS = ['🥇', '🥈', '🥉'];
 export default function LeaderboardScreen() {
   const { user } = useAuth();
   const { checkAllBadges } = useBadges(user?.id);
-  const { userPoints } = usePoints(user?.id);
+  const { userPoints } = usePoints(user?.id || '');
   const [rankings, setRankings] = useState<LeaderboardRanking[]>([]);
   const [scope, setScope] = useState<FilterScope>('friends');
   const [rankingType, setRankingType] = useState<RankingType>('focus_time');

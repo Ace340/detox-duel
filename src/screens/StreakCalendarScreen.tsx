@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl } from 'react-native';
 import { COLORS, SPACING } from '../constants/theme';
+import { useAuth } from '../hooks/useAuth';
 import { useStreaks } from '../hooks/useStreaks';
 import { getActiveDatesForMonth } from '../utils/streakCalculator';
 
@@ -32,6 +33,7 @@ interface DayCellProps {
 function DayCell({ date, dayNumber, isActive, isToday }: DayCellProps) {
   return (
     <TouchableOpacity
+      testID="day-cell"
       style={[
         styles.dayCell,
         isActive && styles.dayCellActive,
@@ -70,13 +72,10 @@ export default function StreakCalendarScreen({
   const [activeDates, setActiveDates] = useState<Date[]>([]);
   const [refreshing, setRefreshing] = useState(false);
 
-  const { streaks, loading, fetchStreaks } = useStreaks(''); // User ID will be set dynamically
+  const { user } = useAuth();
+  const userId = user?.id || '';
 
-  // TODO: Get user ID from auth context
-  // const { user } = useAuth();
-  // const userId = user?.id || '';
-
-  const userId = ''; // Placeholder
+  const { streaks, fetchStreaks } = useStreaks(userId);
 
   /**
    * Load calendar data
@@ -152,7 +151,7 @@ export default function StreakCalendarScreen({
     <View style={styles.container}>
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity style={styles.backButton} onPress={handleBack}>
+        <TouchableOpacity testID="back-button" style={styles.backButton} onPress={handleBack}>
           <Text style={styles.backButtonText}>←</Text>
         </TouchableOpacity>
 
@@ -163,6 +162,7 @@ export default function StreakCalendarScreen({
 
       {/* Stats Cards */}
       <ScrollView
+        testID="streak-scroll"
         style={styles.content}
         contentContainerStyle={styles.contentContainer}
         refreshControl={
@@ -189,7 +189,7 @@ export default function StreakCalendarScreen({
         <View style={styles.calendarContainer}>
           <Text style={styles.calendarTitle}>Last 30 Days</Text>
 
-          <View style={styles.calendarGrid}>
+          <View testID="calendar-grid" style={styles.calendarGrid}>
             {calendarDays.map((day, index) => (
               <DayCell
                 key={index}

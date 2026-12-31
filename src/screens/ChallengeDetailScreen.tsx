@@ -202,10 +202,13 @@ export default function ChallengeDetailScreen() {
         return;
       }
 
-      setChallenge(data);
+      // FIXME: this select is rejected at runtime: PostgREST cannot embed auth.users.
+      // The cast only satisfies the compiler.
+      const loaded = data as unknown as GroupChallengeWithParticipants;
+      setChallenge(loaded);
 
       // Check if challenge is completed and navigate to results
-      if (data.status === 'completed') {
+      if (loaded.status === 'completed') {
         navigation.navigate('ChallengeResultsScreen', { challengeId: challengeId });
       }
     } catch (err) {

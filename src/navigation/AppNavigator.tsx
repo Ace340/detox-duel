@@ -7,6 +7,7 @@ import { Text } from 'react-native';
 import { COLORS } from '../constants/theme';
 import { useAuth } from '../hooks/useAuth';
 import { useDuelBlocking } from '../hooks/useDuelBlocking';
+import { useFocusSessionAccount } from '../focusSession';
 import { checkOnboardingStatus } from '../hooks/useOnboardingStorage';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import AuthScreen from '../screens/AuthScreen';
@@ -189,6 +190,8 @@ function AppContent(): React.JSX.Element {
   const { session, loading } = useAuth();
   const [hasCompletedOnboarding, setHasCompletedOnboarding] = useState<boolean | null>(null);
   const [checkingOnboarding, setCheckingOnboarding] = useState(true);
+
+  useFocusSessionAccount(session?.user?.id ?? null, loading && !session);
 
   // Subscribe to duel status changes — auto block/unblock apps based on active duels
   useDuelBlocking({

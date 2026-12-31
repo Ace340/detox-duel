@@ -17,6 +17,10 @@ declare class ExpoAppBlockerModule extends NativeModule<AppBlockerEvents> {
   hasOverlayPermission(): Promise<boolean>;
   requestPermission(): Promise<void>;
 
+  // Battery optimization
+  isBatteryOptimizationWhitelisted(): Promise<boolean>;
+  requestBatteryOptimizationWhitelist(): Promise<void>;
+
   // Blocking state
   getBlockingState(): Promise<BlockingState>;
 }
