@@ -55,6 +55,32 @@ export const MILESTONES: Milestone[] = [
  */
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 
+/**
+ * Whole days between two local midnights. Rounded because a day is 23 or 25
+ * hours long when daylight saving time changes.
+ */
+const daysBetween = (later: Date, earlier: Date): number =>
+  Math.round((later.getTime() - earlier.getTime()) / ONE_DAY_MS);
+
+/**
+ * Parse a database DATE ("YYYY-MM-DD") as local midnight.
+ * `new Date("YYYY-MM-DD")` would be UTC midnight, which is the previous day
+ * in timezones behind UTC.
+ */
+export const parseDateOnly = (value: string): Date => {
+  const [year, month, day] = value.slice(0, 10).split('-').map(Number);
+  return new Date(year, month - 1, day);
+};
+
+/**
+ * Format a date as "YYYY-MM-DD" using the local calendar day.
+ */
+export const formatDateOnly = (date: Date): string => {
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${date.getFullYear()}-${month}-${day}`;
+};
+
 // =====================================================
 // PURE FUNCTIONS
 // =====================================================
@@ -99,8 +125,7 @@ export const calculateStreak = (activeDates: Date[]): number => {
   currentDate.setHours(0, 0, 0, 0);
 
   // Check if latest activity is today or yesterday
-  const daysSinceLatestActivity =
-    (currentDate.getTime() - uniqueDates[0].getTime()) / ONE_DAY_MS;
+  const daysSinceLatestActivity = daysBetween(currentDate, uniqueDates[0]);
 
   if (daysSinceLatestActivity > 1) {
     return 0; // Streak broken
@@ -111,7 +136,7 @@ export const calculateStreak = (activeDates: Date[]): number => {
     const current = uniqueDates[i];
     const next = uniqueDates[i + 1];
 
-    const daysDifference = (current.getTime() - next.getTime()) / ONE_DAY_MS;
+    const daysDifference = daysBetween(current, next);
 
     if (daysDifference <= 1) {
       streak++;
@@ -147,8 +172,7 @@ export const isStreakBroken = (
   const normalizedLastActive = new Date(lastActiveDate);
   normalizedLastActive.setHours(0, 0, 0, 0);
 
-  const daysSinceLastActivity =
-    (normalizedToday.getTime() - normalizedLastActive.getTime()) / ONE_DAY_MS;
+  const daysSinceLastActivity = daysBetween(normalizedToday, normalizedLastActive);
 
   return daysSinceLastActivity > 1;
 };
@@ -239,12 +263,12 @@ export const getActiveDatesForMonth = async (
     // Fetch duel wins (duel_participants where is_loser = false)
     const { data: duels, error: duelsError } = await supabase
       .from('duel_participants')
-      .select('created_at')
+      .select('joined_at')
       .eq('user_id', userId)
       .eq('is_loser', false)
-      .gte('created_at', startDate.toISOString())
-      .lte('created_at', endDate.toISOString())
-      .order('created_at', { ascending: false });
+      .gte('joined_at', startDate.toISOString())
+      .lte('joined_at', endDate.toISOString())
+      .order('joined_at', { ascending: false });
 
     if (duelsError) {
       console.error('Error fetching duels:', duelsError);
@@ -253,11 +277,11 @@ export const getActiveDatesForMonth = async (
 
     // Combine and extract unique dates
     const sessionDates = sessions
-      ?.map(s => new Date(s.end_time || s.created_at))
+      ?.map(s => new Date(s.end_time))
       .filter(d => !isNaN(d.getTime())) || [];
 
     const duelDates = duels
-      ?.map(d => new Date(d.created_at))
+      ?.map(d => new Date(d.joined_at))
       .filter(d => !isNaN(d.getTime())) || [];
 
     const allDates = [...sessionDates, ...duelDates];

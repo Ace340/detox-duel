@@ -129,7 +129,7 @@ describe('StreakLostNotification', () => {
     );
 
     // Should contain encouraging advice
-    expect(getByText(/Every day is a new opportunity/)).toBeTruthy();
+    expect(getByText(/Complete a focus session or win a duel/)).toBeTruthy();
   });
 
   test('does not render when visible is false', () => {
@@ -174,11 +174,12 @@ describe('StreakLostNotification', () => {
     // Press Start New Streak
     fireEvent.press(getByText('Start New Streak'));
     expect(mockOnStartNewStreak).toHaveBeenCalledTimes(1);
-    expect(mockOnDismiss).not.toHaveBeenCalled();
+    expect(mockOnDismiss).toHaveBeenCalledTimes(1); // starting over also closes the card
 
     // Press Maybe Later
     fireEvent.press(getByText('Maybe Later'));
-    expect(mockOnDismiss).toHaveBeenCalledTimes(1);
+    expect(mockOnStartNewStreak).toHaveBeenCalledTimes(1);
+    expect(mockOnDismiss).toHaveBeenCalledTimes(2);
   });
 
   test('renders card container with proper styling', () => {
@@ -205,7 +206,7 @@ describe('StreakLostNotification', () => {
       />
     );
 
-    expect(getByText('21')).toBeTruthy();
+    expect(getByText('21 days')).toBeTruthy();
   });
 
   test('maintains encouraging tone throughout', () => {
@@ -219,8 +220,8 @@ describe('StreakLostNotification', () => {
     );
 
     // Check for encouraging words
-    expect(getByText(/start/)).toBeTruthy();
-    expect(getByText(/opportunity/)).toBeTruthy();
+    expect(getByText(/streaks happen/)).toBeTruthy();
+    expect(getByText(/start a new one today/)).toBeTruthy();
   });
 
   test('updates when previousStreak changes', () => {

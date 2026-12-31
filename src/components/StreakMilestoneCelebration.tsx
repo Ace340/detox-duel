@@ -60,9 +60,11 @@ export function StreakMilestoneCelebration({
   const scaleAnim = useRef(new Animated.Value(0)).current;
   const opacityAnim = useRef(new Animated.Value(0)).current;
   const rotateAnim = useRef(new Animated.Value(0)).current;
+  const isDismissing = useRef(false);
 
   useEffect(() => {
     if (visible) {
+      isDismissing.current = false;
       startAnimations();
 
       const timer = setTimeout(() => {
@@ -101,6 +103,10 @@ export function StreakMilestoneCelebration({
   };
 
   const dismiss = () => {
+    // Ignore repeat taps while the closing animation runs
+    if (isDismissing.current) return;
+    isDismissing.current = true;
+
     Animated.parallel([
       Animated.timing(opacityAnim, {
         toValue: 0,
@@ -142,11 +148,18 @@ export function StreakMilestoneCelebration({
     >
       <Animated.View style={[styles.container, { opacity: opacityAnim }]}>
         <TouchableOpacity
+          testID="celebration-overlay"
           style={styles.backdrop}
           activeOpacity={1}
           onPress={handleBackdropPress}
         >
-          <TouchableOpacity activeOpacity={1} style={styles.contentContainer}>
+          {/* Fills the screen, so it must handle the tap itself */}
+          <TouchableOpacity
+            testID="celebration-content"
+            activeOpacity={1}
+            style={styles.contentContainer}
+            onPress={dismiss}
+          >
             <Animated.View
               style={[
                 styles.celebrationCard,

@@ -1,335 +1,132 @@
 import React from 'react';
-import { render, fireEvent, waitFor } from '@testing-library/react-native';
-import { NavigationContainer } from '@react-navigation/native';
+import { act, render, fireEvent, waitFor } from '@testing-library/react-native';
 import StreakCalendarScreen from './StreakCalendarScreen';
+import { useAuth } from '@/hooks/useAuth';
+import { useStreaks } from '@/hooks/useStreaks';
+import { getActiveDatesForMonth } from '@/utils/streakCalculator';
 
-// Mock useStreaks hook
-jest.mock('@/hooks/useStreaks', () => ({
-  useStreaks: jest.fn(),
-}));
+jest.mock('@/hooks/useAuth', () => ({ useAuth: jest.fn() }));
+jest.mock('@/hooks/useStreaks', () => ({ useStreaks: jest.fn() }));
+jest.mock('@/utils/streakCalculator', () => ({ getActiveDatesForMonth: jest.fn() }));
 
-const { useStreaks } = require('@/hooks/useStreaks');
+const USER_ID = 'user-123';
+const navigation = { goBack: jest.fn() };
+const fetchStreaks = jest.fn(() => Promise.resolve());
+
+const daysAgo = (days: number) => {
+  const date = new Date();
+  date.setHours(0, 0, 0, 0);
+  date.setDate(date.getDate() - days);
+  return date;
+};
+
+const mockStreaks = (current: number, longest: number) =>
+  (useStreaks as jest.Mock).mockReturnValue({
+    streaks: { current_streak: current, longest_streak: longest },
+    fetchStreaks,
+  });
+
+async function renderScreen() {
+  const view = render(<StreakCalendarScreen navigation={navigation} />);
+  await act(async () => {}); // let the initial load settle
+  return view;
+}
 
 describe('StreakCalendarScreen', () => {
-  const mockUserId = 'user-123';
-  const mockActiveDates = [
-    new Date('2026-05-12'),
-    new Date('2026-05-11'),
-    new Date('2026-05-10'),
-  ];
-
   beforeEach(() => {
     jest.clearAllMocks();
-    jest.useFakeTimers();
-
-    // Default mock for useStreaks
-    useStreaks.mockReturnValue({
-      currentStreak: 5,
-      longestStreak: 7,
-      fetchStreaks: jest.fn(),
-      getActiveDatesForMonth: jest.fn(() => Promise.resolve(mockActiveDates)),
-      updateStreaks: jest.fn(),
-      checkStreakBroken: jest.fn(() => Promise.resolve(false)),
-    });
+    (useAuth as jest.Mock).mockReturnValue({ user: { id: USER_ID } });
+    (getActiveDatesForMonth as jest.Mock).mockResolvedValue([daysAgo(0), daysAgo(1), daysAgo(2)]);
+    mockStreaks(5, 7);
   });
 
-  afterEach(() => {
-    jest.useRealTimers();
-  });
-
-  test('renders calendar screen', () => {
-    const { getByText } = render(
-      <NavigationContainer>
-        <StreakCalendarScreen />
-      </NavigationContainer>
-    );
+  test('shows the title, current streak and longest streak', async () => {
+    const { getByText } = await renderScreen();
 
     expect(getByText('Streak Calendar')).toBeTruthy();
+    expect(getByText('Current Streak')).toBeTruthy();
+    expect(getByText(/🔥 5 days/)).toBeTruthy();
+    expect(getByText('Longest Streak')).toBeTruthy();
+    expect(getByText(/👑 7 days/)).toBeTruthy();
   });
 
-  test('displays current streak', async () => {
-    useStreaks.mockReturnValue({
-      currentStreak: 5,
-      longestStreak: 7,
-      fetchStreaks: jest.fn(),
-      getActiveDatesForMonth: jest.fn(() => Promise.resolve(mockActiveDates)),
-      updateStreaks: jest.fn(),
-      checkStreakBroken: jest.fn(() => Promise.resolve(false)),
-    });
+  test("loads the signed-in user's data on mount", async () => {
+    await renderScreen();
 
-    const { getByText } = render(
-      <NavigationContainer>
-        <StreakCalendarScreen />
-      </NavigationContainer>
-    );
-
-    await waitFor(() => {
-      expect(getByText(/Current Streak:/)).toBeTruthy();
-      expect(getByText(/5 days/)).toBeTruthy();
-    });
+    expect(useStreaks).toHaveBeenCalledWith(USER_ID);
+    expect(getActiveDatesForMonth).toHaveBeenCalledWith(USER_ID, 30);
   });
 
-  test('displays longest streak', async () => {
-    const { getByText } = render(
-      <NavigationContainer>
-        <StreakCalendarScreen />
-      </NavigationContainer>
-    );
+  test('does not load activity while signed out', async () => {
+    (useAuth as jest.Mock).mockReturnValue({ user: null });
+    await renderScreen();
 
-    await waitFor(() => {
-      expect(getByText(/Longest Streak:/)).toBeTruthy();
-      expect(getByText(/7 days/)).toBeTruthy();
-    });
+    expect(getActiveDatesForMonth).not.toHaveBeenCalled();
   });
 
-  test('displays 30-day calendar grid', async () => {
-    const { getByTestId } = render(
-      <NavigationContainer>
-        <StreakCalendarScreen />
-      </NavigationContainer>
-    );
+  test('shows a grid of 30 days', async () => {
+    const { getByTestId, getAllByTestId } = await renderScreen();
 
-    await waitFor(() => {
-      const calendarGrid = getByTestId('calendar-grid');
-      expect(calendarGrid).toBeTruthy();
-    });
+    expect(getByTestId('calendar-grid')).toBeTruthy();
+    expect(getAllByTestId('day-cell')).toHaveLength(30);
   });
 
-  test('displays active days with fire emoji', async () => {
-    const { getAllByText } = render(
-      <NavigationContainer>
-        <StreakCalendarScreen />
-      </NavigationContainer>
-    );
-
-    await waitFor(() => {
-      const fireEmojis = getAllByText('🔥');
-      expect(fireEmojis.length).toBeGreaterThan(0);
-    });
+  test('marks each active day with a fire emoji', async () => {
+    const { getAllByText } = await renderScreen();
+    expect(getAllByText('🔥')).toHaveLength(3);
   });
 
-  test('shows legend', () => {
-    const { getByText } = render(
-      <NavigationContainer>
-        <StreakCalendarScreen />
-      </NavigationContainer>
-    );
-
-    expect(getByText(/Legend/)).toBeTruthy();
-    expect(getByText(/🔥 Active day/)).toBeTruthy();
+  test('marks no days when there is no activity', async () => {
+    (getActiveDatesForMonth as jest.Mock).mockResolvedValue([]);
+    const { queryAllByText } = await renderScreen();
+    expect(queryAllByText('🔥')).toHaveLength(0);
   });
 
-  test('shows today indicator', () => {
-    const { getByText } = render(
-      <NavigationContainer>
-        <StreakCalendarScreen />
-      </NavigationContainer>
-    );
+  test('shows the legend', async () => {
+    const { getByText } = await renderScreen();
 
-    expect(getByText(/Today/)).toBeTruthy();
+    expect(getByText('Active Day')).toBeTruthy();
+    expect(getByText('Today')).toBeTruthy();
+    expect(getByText('Inactive')).toBeTruthy();
   });
 
-  test('displays tips section', () => {
-    const { getByText } = render(
-      <NavigationContainer>
-        <StreakCalendarScreen />
-      </NavigationContainer>
-    );
+  test('shows tips', async () => {
+    const { getByText } = await renderScreen();
 
-    expect(getByText(/Tips/)).toBeTruthy();
+    expect(getByText(/Tips to maintain your streak/)).toBeTruthy();
+    expect(getByText(/at least one focus session each day/)).toBeTruthy();
   });
 
-  test('loads streak data on mount', async () => {
-    const mockFetchStreaks = jest.fn();
-    useStreaks.mockReturnValue({
-      currentStreak: 0,
-      longestStreak: 0,
-      fetchStreaks: mockFetchStreaks,
-      getActiveDatesForMonth: jest.fn(() => Promise.resolve([])),
-      updateStreaks: jest.fn(),
-      checkStreakBroken: jest.fn(() => Promise.resolve(false)),
-    });
-
-    render(
-      <NavigationContainer>
-        <StreakCalendarScreen />
-      </NavigationContainer>
-    );
-
-    await waitFor(() => {
-      expect(mockFetchStreaks).toHaveBeenCalled();
-    });
+  test('shows zero when there is no streak record', async () => {
+    (useStreaks as jest.Mock).mockReturnValue({ streaks: null, fetchStreaks });
+    const { getAllByText } = await renderScreen();
+    expect(getAllByText(/ 0 days/)).toHaveLength(2);
   });
 
-  test('handles zero streak', async () => {
-    useStreaks.mockReturnValue({
-      currentStreak: 0,
-      longestStreak: 0,
-      fetchStreaks: jest.fn(),
-      getActiveDatesForMonth: jest.fn(() => Promise.resolve([])),
-      updateStreaks: jest.fn(),
-      checkStreakBroken: jest.fn(() => Promise.resolve(false)),
-    });
-
-    const { getByText } = render(
-      <NavigationContainer>
-        <StreakCalendarScreen />
-      </NavigationContainer>
-    );
-
-    await waitFor(() => {
-      expect(getByText(/0 days/)).toBeTruthy();
-    });
+  test('goes back when the back button is pressed', async () => {
+    const { getByTestId } = await renderScreen();
+    fireEvent.press(getByTestId('back-button'));
+    expect(navigation.goBack).toHaveBeenCalledTimes(1);
   });
 
-  test('handles high streak', async () => {
-    useStreaks.mockReturnValue({
-      currentStreak: 30,
-      longestStreak: 30,
-      fetchStreaks: jest.fn(),
-      getActiveDatesForMonth: jest.fn(() => Promise.resolve(mockActiveDates)),
-      updateStreaks: jest.fn(),
-      checkStreakBroken: jest.fn(() => Promise.resolve(false)),
+  test('refreshes the streak and calendar on pull-to-refresh', async () => {
+    const { getByTestId } = await renderScreen();
+
+    await act(async () => {
+      await getByTestId('streak-scroll').props.refreshControl.props.onRefresh();
     });
 
-    const { getByText } = render(
-      <NavigationContainer>
-        <StreakCalendarScreen />
-      </NavigationContainer>
-    );
-
-    await waitFor(() => {
-      expect(getByText(/30 days/)).toBeTruthy();
-    });
+    expect(fetchStreaks).toHaveBeenCalledTimes(1);
+    expect(getActiveDatesForMonth).toHaveBeenCalledTimes(2);
   });
 
-  test('renders back button', () => {
-    const { getByTestId } = render(
-      <NavigationContainer>
-        <StreakCalendarScreen />
-      </NavigationContainer>
-    );
+  test('updates when the streak changes', async () => {
+    const { getByText, rerender } = await renderScreen();
+    expect(getByText(/🔥 5 days/)).toBeTruthy();
 
-    const backButton = getByTestId('back-button');
-    expect(backButton).toBeTruthy();
-  });
+    mockStreaks(10, 12);
+    rerender(<StreakCalendarScreen navigation={navigation} />);
 
-  test('refreshes on pull-to-refresh', async () => {
-    const mockFetchStreaks = jest.fn();
-    useStreaks.mockReturnValue({
-      currentStreak: 5,
-      longestStreak: 7,
-      fetchStreaks: mockFetchStreaks,
-      getActiveDatesForMonth: jest.fn(() => Promise.resolve(mockActiveDates)),
-      updateStreaks: jest.fn(),
-      checkStreakBroken: jest.fn(() => Promise.resolve(false)),
-    });
-
-    const { getByTestId } = render(
-      <NavigationContainer>
-        <StreakCalendarScreen />
-      </NavigationContainer>
-    );
-
-    await waitFor(() => {
-      expect(mockFetchStreaks).toHaveBeenCalledTimes(1);
-    });
-
-    const refreshControl = getByTestId('refresh-control');
-    expect(refreshControl).toBeTruthy();
-
-    // Simulate refresh
-    fireEvent(refreshControl, 'refresh');
-
-    await waitFor(() => {
-      expect(mockFetchStreaks).toHaveBeenCalledTimes(2);
-    });
-  });
-
-  test('displays encouraging messages in tips', () => {
-    const { getByText } = render(
-      <NavigationContainer>
-        <StreakCalendarScreen />
-      </NavigationContainer>
-    );
-
-    expect(getByText(/consistency/)).toBeTruthy();
-  });
-
-  test('handles loading state', async () => {
-    useStreaks.mockReturnValue({
-      currentStreak: 0,
-      longestStreak: 0,
-      fetchStreaks: jest.fn(() => new Promise(resolve => setTimeout(resolve, 1000))),
-      getActiveDatesForMonth: jest.fn(() => Promise.resolve([])),
-      updateStreaks: jest.fn(),
-      checkStreakBroken: jest.fn(() => Promise.resolve(false)),
-    });
-
-    const { getByTestId } = render(
-      <NavigationContainer>
-        <StreakCalendarScreen />
-      </NavigationContainer>
-    );
-
-    // Should render loading indicator initially
-    // Note: This depends on how the screen handles loading state
-  });
-
-  test('renders day cells for all 30 days', async () => {
-    const { getAllByTestId } = render(
-      <NavigationContainer>
-        <StreakCalendarScreen />
-      </NavigationContainer>
-    );
-
-    await waitFor(() => {
-      const dayCells = getAllByTestId(/day-cell/);
-      expect(dayCells.length).toBe(30);
-    });
-  });
-
-  test('highlights today in calendar', () => {
-    const { getByText } = render(
-      <NavigationContainer>
-        <StreakCalendarScreen />
-      </NavigationContainer>
-    );
-
-    // Today should be highlighted - check for blue background or similar styling
-    // This depends on implementation details
-    expect(getByText(/Today/)).toBeTruthy();
-  });
-
-  test('updates when streak data changes', async () => {
-    const { getByText, rerender } = render(
-      <NavigationContainer>
-        <StreakCalendarScreen />
-      </NavigationContainer>
-    );
-
-    await waitFor(() => {
-      expect(getByText(/5 days/)).toBeTruthy();
-    });
-
-    // Update mock to return different streak
-    useStreaks.mockReturnValue({
-      currentStreak: 10,
-      longestStreak: 10,
-      fetchStreaks: jest.fn(),
-      getActiveDatesForMonth: jest.fn(() => Promise.resolve(mockActiveDates)),
-      updateStreaks: jest.fn(),
-      checkStreakBroken: jest.fn(() => Promise.resolve(false)),
-    });
-
-    rerender(
-      <NavigationContainer>
-        <StreakCalendarScreen />
-      </NavigationContainer>
-    );
-
-    await waitFor(() => {
-      expect(getByText(/10 days/)).toBeTruthy();
-    });
+    await waitFor(() => expect(getByText(/🔥 10 days/)).toBeTruthy());
   });
 });

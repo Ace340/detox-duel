@@ -3,16 +3,17 @@ import { View, Text, StyleSheet, TouchableOpacity, ViewStyle, StyleProp } from '
 import { COLORS, SPACING } from '../constants/theme';
 
 interface Props {
-  title: string;
-  subtitle?: string;
+  title?: string | null;
+  subtitle?: string | null;
   children: React.ReactNode;
   style?: StyleProp<ViewStyle>;
+  testID?: string;
 }
 
-export function Card({ title, subtitle, children, style }: Props) {
+export function Card({ title, subtitle, children, style, testID }: Props) {
   return (
-    <View style={[styles.card, style]}>
-      <Text style={styles.title}>{title}</Text>
+    <View testID={testID} style={[styles.card, style]}>
+      {title && <Text style={styles.title}>{title}</Text>}
       {subtitle && <Text style={styles.subtitle}>{subtitle}</Text>}
       {children}
     </View>
@@ -20,7 +21,7 @@ export function Card({ title, subtitle, children, style }: Props) {
 }
 
 interface ButtonProps {
-  title: string;
+  title: React.ReactNode;
   onPress: () => void;
   variant?: 'primary' | 'secondary' | 'outline';
   disabled?: boolean;
